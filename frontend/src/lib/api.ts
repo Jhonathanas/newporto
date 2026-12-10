@@ -10,8 +10,145 @@ import type {
 } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? '/api/v1').replace(/\/$/, '')
+const HEALTH_URL = `${API_BASE.replace(/\/api\/v1$/, '')}/health`
 
 export const ADMIN_UNAUTHORIZED_EVENT = 'admin:unauthorized'
+
+/**
+ * Backend gratis (SnapDeploy/Render) tidur setelah ±15 menit tanpa traffic.
+ * Request pertama setelah tidur bisa tertahan ±1 menit atau dibalas 502/503/504
+ * oleh proxy. Frontend menunggu dan mencoba ulang, sambil memberi tahu pengguna
+ * lewat event di bawah ini.
+ */
+export const BACKEND_WAKING_EVENT = 'backend:waking'
+export const BACKEND_AWAKE_EVENT = 'backend:awake'
+
+const RETRY_DELAYS_MS = [2000, 4000, 6000, 8000, 10000, 12000, 15000, 20000]
+const SLOW_REQUEST_MS = 4000
+const PREFLIGHT_IDLE_MS = 5 * 60 * 1000
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD'])
+
+let waking = false
+let lastSuccessAt = 0
+let wakePromise: Promise<void> | null = null
+
+function announceWaking() {
+  if (waking) return
+  waking = true
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(BACKEND_WAKING_EVENT))
+  }
+}
+
+function announceSettled() {
+  if (!waking) return
+  waking = false
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(BACKEND_AWAKE_EVENT))
+  }
+}
+
+function announceAwake() {
+  lastSuccessAt = Date.now()
+  announceSettled()
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isTransientStatus(status: number) {
+  return status === 502 || status === 503 || status === 504
+}
+
+/** Menunggu backend bangun sebelum mengirim request yang tidak aman diulang. */
+async function waitUntilAwake(): Promise<void> {
+  if (wakePromise) return wakePromise
+
+  wakePromise = (async () => {
+    const slowTimer = setTimeout(announceWaking, SLOW_REQUEST_MS)
+
+    try {
+      for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+        try {
+          const response = await fetch(HEALTH_URL, { cache: 'no-store' })
+          if (!isTransientStatus(response.status)) {
+            announceAwake()
+            return
+          }
+        } catch {
+          // Server masih tidur / belum menerima koneksi.
+        }
+
+        if (attempt < RETRY_DELAYS_MS.length) {
+          announceWaking()
+          await sleep(RETRY_DELAYS_MS[attempt])
+        }
+      }
+    } finally {
+      clearTimeout(slowTimer)
+    }
+
+    announceSettled()
+    throw new ApiError(0, 'network_error', 'Server belum selesai bangun. Coba lagi sebentar lagi.')
+  })().finally(() => {
+    wakePromise = null
+  })
+
+  return wakePromise
+}
+
+async function fetchWithWake(path: string, init: RequestInit | undefined, headers: Headers): Promise<Response> {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  const idempotent = IDEMPOTENT_METHODS.has(method)
+
+  // Request POST/PUT/PATCH/DELETE tidak diulang otomatis supaya tidak dobel.
+  // Sebelum mengirim, pastikan dulu backend sudah bangun jika sudah lama idle.
+  if (!idempotent && Date.now() - lastSuccessAt > PREFLIGHT_IDLE_MS) {
+    await waitUntilAwake()
+  }
+
+  const attempts = idempotent ? RETRY_DELAYS_MS.length + 1 : 1
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const slowTimer = idempotent ? setTimeout(announceWaking, SLOW_REQUEST_MS) : undefined
+
+    try {
+      const response = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      })
+
+      if (!isTransientStatus(response.status)) {
+        announceAwake()
+        return response
+      }
+
+      // 502/503/504 biasanya datang dari proxy saat container belum siap.
+      if (attempt >= attempts - 1) {
+        announceSettled()
+        return response
+      }
+
+      void response.body?.cancel()
+    } catch {
+      if (attempt >= attempts - 1) {
+        announceSettled()
+        throw new ApiError(0, 'network_error', 'Tidak dapat terhubung ke server')
+      }
+    } finally {
+      if (slowTimer !== undefined) clearTimeout(slowTimer)
+    }
+
+    announceWaking()
+    await sleep(RETRY_DELAYS_MS[attempt])
+  }
+
+  announceSettled()
+  throw new ApiError(0, 'network_error', 'Tidak dapat terhubung ke server')
+}
 
 type ErrorBody = {
   error?: {
@@ -66,17 +203,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers.set('Content-Type', 'application/json')
   }
 
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers,
-      credentials: 'include',
-      cache: 'no-store',
-    })
-  } catch {
-    throw new ApiError(0, 'network_error', 'Tidak dapat terhubung ke server')
-  }
+  const response = await fetchWithWake(path, init, headers)
 
   const text = await response.text()
   let body: unknown = null

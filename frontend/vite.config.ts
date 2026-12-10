@@ -15,6 +15,10 @@ const proxy = {
     target: backend,
     changeOrigin: true,
   },
+  '/health': {
+    target: backend,
+    changeOrigin: true,
+  },
 }
 
 export default defineConfig({

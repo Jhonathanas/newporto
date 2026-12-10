@@ -33,6 +33,9 @@ const resources = {
         loadErrorTitle: 'Gagal memuat konten',
         loadErrorNote: 'Tidak bisa mengambil data dari server. Pastikan API berjalan, lalu coba lagi.',
         retry: 'Coba lagi',
+        serverWaking: 'Menghubungkan ke server…',
+        serverWakingNote:
+          'Backend gratis sedang bangun dari tidur. Kunjungan pertama biasanya butuh ±1 menit, halaman ini akan lanjut otomatis.',
       },
       hero: {
         kicker: 'Full Stack Developer',
@@ -382,6 +385,9 @@ const resources = {
         loadErrorTitle: 'Failed to load content',
         loadErrorNote: 'Could not fetch data from the server. Make sure the API is running, then try again.',
         retry: 'Try again',
+        serverWaking: 'Connecting to the server…',
+        serverWakingNote:
+          'The free backend is waking up from sleep. The first visit usually takes about a minute, and this page will continue automatically.',
       },
       hero: {
         kicker: 'Full Stack Developer',

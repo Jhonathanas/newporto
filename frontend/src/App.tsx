@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import { Route, Routes } from 'react-router-dom'
+import { BackendWakeBanner } from './components/BackendWakeBanner'
 import { Layout } from './components/Layout'
 import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
 import { Button } from './components/ui/button'
@@ -110,23 +111,26 @@ function PublicSite() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route
-        path="/admin/*"
-        element={
-          <Suspense fallback={<AdminFallback />}>
-            <AdminApp />
-          </Suspense>
-        }
-      />
-      <Route
-        path="/*"
-        element={
-          <ContentProvider>
-            <PublicSite />
-          </ContentProvider>
-        }
-      />
-    </Routes>
+    <>
+      <BackendWakeBanner />
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={
+            <Suspense fallback={<AdminFallback />}>
+              <AdminApp />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/*"
+          element={
+            <ContentProvider>
+              <PublicSite />
+            </ContentProvider>
+          }
+        />
+      </Routes>
+    </>
   )
 }

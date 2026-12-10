@@ -169,7 +169,7 @@ Jadi tidak perlu workflow deploy manual.
 
 ## Keterbatasan yang perlu diketahui
 
-1. **SnapDeploy free tidur setelah 15 menit tanpa traffic.** Request pertama bisa memakan ±1 menit. Opsi: daftar URL `https://<nama>.containers.snapdeploy.app/health` di cron-job.org atau UptimeRobot dengan interval 10 menit supaya tetap hangat. Ini masih gratis.
+1. **SnapDeploy free tidur setelah 15 menit tanpa traffic.** Request pertama bisa memakan ±1 menit. Frontend sudah menangani ini: request GET dicoba ulang otomatis sampai ±80 detik dan muncul banner “Menghubungkan ke server…”, sedangkan aksi admin (POST/PUT/DELETE) menunggu backend bangun dulu agar tidak terkirim dobel. Opsional: daftar URL `https://<nama>.containers.snapdeploy.app/health` di cron-job.org atau UptimeRobot dengan interval 10 menit supaya tetap hangat.
 2. **Upload gambar tidak persisten.** SnapDeploy free tidak punya disk permanen; file di `/app/uploads` hilang saat restart/deploy. Konten seed saat ini tidak memakai `/uploads`, jadi situs tetap tampil. Kalau nanti admin sering upload gambar, solusinya pindahkan ke object storage (Cloudinary / ImageKit / Cloudflare R2) — butuh perubahan kode backend.
 3. **Seed hanya mengisi tabel kosong.** Aman dijalankan ulang, tetapi `ADMIN_EMAIL` / `ADMIN_PASSWORD` selalu di-upsert saat container start. Untuk ganti password admin: ubah env `ADMIN_PASSWORD` di SnapDeploy lalu redeploy.
 4. **Link sosial di seed masih pointing ke Netlify lama.** Kalau mau diganti ke URL baru, edit `backend/seed/profile.json` **sebelum deploy pertama**. Setelah database terisi, seed tidak akan menimpanya.

@@ -26,7 +26,12 @@ npm run typecheck  # cek TypeScript saja
 
 Panduan lengkap opsi gratis (Vercel + Render + Neon) ada di `../DEPLOYMENT.md`.
 Untuk Vercel, salin `vercel.json.example` menjadi `vercel.json` dan ganti
-`YOUR_BACKEND.onrender.com` dengan URL backend setelah deploy.
+`YOUR_BACKEND.onrender.com` dengan host backend setelah deploy (misalnya
+`XXX.containers.snapdeploy.app`).
+
+Backend free yang tidur setelah idle ditangani otomatis oleh `src/lib/api.ts`:
+request GET dicoba ulang sampai ±80 detik, aksi admin menunggu backend bangun
+lebih dulu, dan `BackendWakeBanner` menampilkan status “Menghubungkan ke server…”.
 
 ## Struktur
 
